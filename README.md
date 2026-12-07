@@ -1,6 +1,6 @@
 # ⚡ WebDeportes — Dashboard Deportivo Personal & Ultrarrápido
 
-WebDeportes es un dashboard deportivo personal con estética de **terminal financiera/deportiva **, diseñado para consumir marcadores en tiempo real directamente desde los feeds internos de Flashscore (`https://www.flashscore.com.ve/x/feed/`) utilizando **`httpx` puro** (sin navegadores headless como Playwright o Selenium ni sobrecargas de RAM).
+WebDeportes es un dashboard deportivo personal con estética de **terminal financiera/deportiva **, diseñado para consumir marcadores en tiempo real directamente desde los feeds internos de Flashscore  utilizando **`httpx` puro** (sin navegadores headless como Playwright o Selenium ni sobrecargas de RAM).
 
 ---
 
