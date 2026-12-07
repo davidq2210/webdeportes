@@ -4,22 +4,39 @@ export default {
     "./index.html",
     "./src/**/*.{js,ts,jsx,tsx}",
   ],
-  darkMode: 'class',
   theme: {
     extend: {
       colors: {
-        terminal: {
-          950: '#060911',
-          900: '#090d16',
-          850: '#0e1422',
-          800: '#141c2e',
-          700: '#1d2840',
-        }
+        paper: 'var(--color-paper)',
+        'paper-2': 'var(--color-paper-2)',
+        'paper-3': 'var(--color-paper-3)',
+        ink: 'var(--color-ink)',
+        'ink-2': 'var(--color-ink-2)',
+        muted: 'var(--color-muted)',
+        rule: 'var(--color-rule)',
+        'rule-2': 'var(--color-rule-2)',
+        accent: 'var(--color-accent)',
+        'accent-ink': 'var(--color-accent-ink)',
+        'accent-deep': 'var(--color-accent-deep)',
+        focus: 'var(--color-focus)',
+        error: 'var(--color-error)',
+        success: 'var(--color-success)',
       },
       fontFamily: {
-        mono: ['JetBrains Mono', 'Fira Code', 'Roboto Mono', 'ui-monospace', 'monospace'],
-      }
+        display: ['var(--font-display)'],
+        sans: ['var(--font-body)'],
+        body: ['var(--font-body)'],
+        mono: ['var(--font-outlier)'],
+      },
+      borderRadius: {
+        card: 'var(--radius-card)',
+        pill: 'var(--radius-pill)',
+      },
+      transitionDuration: {
+        micro: 'var(--dur-micro)',
+        short: 'var(--dur-short)',
+      },
     },
   },
   plugins: [],
-}
+};

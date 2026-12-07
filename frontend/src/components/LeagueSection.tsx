@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Star, ChevronDown, ChevronUp, Flame } from 'lucide-react';
+import { Star, ChevronDown, ChevronUp } from 'lucide-react';
 import { League } from '../types';
 import { MatchCard } from './MatchCard';
 
@@ -17,47 +17,47 @@ export const LeagueSection: React.FC<LeagueSectionProps> = ({
   const [isOpen, setIsOpen] = useState(true);
 
   return (
-    <div
-      className={`rounded-lg border mb-3 overflow-hidden transition-all shadow-sm ${
+    <section
+      className={`border-b border-rule transition-colors duration-micro ease-out ${
         isPinned
-          ? 'border-amber-500/40 bg-slate-950/90 shadow-amber-950/20'
-          : 'border-slate-800/80 bg-slate-950/60'
+          ? 'border-t-2 border-t-ink bg-paper-2'
+          : 'border-t-2 border-t-rule-2 bg-paper'
       }`}
     >
       {/* Cabecera de la Liga */}
       <div
-        className={`px-3 py-2 flex items-center justify-between gap-3 border-b cursor-pointer select-none ${
-          isPinned
-            ? 'bg-amber-950/15 border-amber-500/30'
-            : 'bg-slate-900/70 border-slate-800/80 hover:bg-slate-900/90'
+        className={`px-3 py-2 flex items-center justify-between gap-3 border-b border-rule cursor-pointer select-none transition-colors duration-micro ease-out ${
+          isPinned ? 'bg-paper-2 hover:bg-paper-3' : 'bg-paper-2 hover:bg-paper-3'
         }`}
         onClick={() => setIsOpen(!isOpen)}
       >
         <div className="flex items-center gap-2.5 min-w-0">
           {/* Botón de fijar (Estrella) */}
           <button
+            type="button"
             onClick={(e) => {
               e.stopPropagation();
               onTogglePin(league.nombre);
             }}
-            className={`p-1 rounded transition-colors ${
+            aria-label={isPinned ? `Desfijar ${league.nombre} de favoritas` : `Fijar ${league.nombre} en favoritas`}
+            className={`p-1 rounded-card border transition-colors duration-micro ease-out shrink-0 ${
               isPinned
-                ? 'text-amber-400 hover:text-amber-300 bg-amber-400/10'
-                : 'text-slate-600 hover:text-amber-400 hover:bg-slate-800'
+                ? 'bg-accent text-accent-ink border-ink'
+                : 'bg-paper text-muted border-rule hover:text-ink hover:border-ink'
             }`}
             title={isPinned ? 'Desfijar de favoritas' : 'Fijar en favoritas'}
           >
-            <Star className={`w-4 h-4 ${isPinned ? 'fill-amber-400' : ''}`} />
+            <Star className={`w-3.5 h-3.5 ${isPinned ? 'fill-accent-ink' : ''}`} aria-hidden="true" />
           </button>
 
           {/* Nombre de la liga y país */}
-          <div className="flex items-center gap-2 truncate">
+          <div className="flex items-center gap-2 min-w-0">
             {league.pais && (
-              <span className="text-[10px] font-mono tracking-wider font-semibold uppercase px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700/60">
+              <span className="text-xs font-body font-medium px-1.5 py-0.5 rounded-card bg-paper text-ink-2 border border-rule shrink-0">
                 {league.pais}
               </span>
             )}
-            <h2 className="text-xs sm:text-sm font-bold text-slate-100 truncate tracking-tight">
+            <h2 className="font-display font-extrabold uppercase text-lg sm:text-xl text-ink truncate leading-none tracking-[var(--tracking-display)]">
               {league.nombre.includes(':')
                 ? league.nombre.split(':').slice(1).join(':').trim()
                 : league.nombre}
@@ -66,36 +66,42 @@ export const LeagueSection: React.FC<LeagueSectionProps> = ({
         </div>
 
         {/* Badges y control desplegable */}
-        <div className="flex items-center gap-2 shrink-0 font-mono text-xs">
+        <div className="flex items-center gap-2 shrink-0 text-xs">
           {league.en_vivo > 0 && (
-            <span className="flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
-              <Flame className="w-3 h-3 text-emerald-400 animate-pulse" />
-              {league.en_vivo} en vivo
+            <span className="sport-display inline-flex items-center px-2 py-0.5 rounded-card bg-accent text-accent-ink text-xs tabular-nums">
+              {league.en_vivo} EN VIVO
             </span>
           )}
-          <span className="text-[11px] text-slate-400 bg-slate-800/60 px-1.5 py-0.5 rounded border border-slate-700/40">
+          <span className="text-xs font-mono text-muted tabular-nums">
             {league.total} {league.total === 1 ? 'partido' : 'partidos'}
           </span>
           <button
+            type="button"
             onClick={(e) => {
               e.stopPropagation();
               setIsOpen(!isOpen);
             }}
-            className="text-slate-400 hover:text-slate-200 p-0.5"
+            aria-label={isOpen ? `Contraer ${league.nombre}` : `Expandir ${league.nombre}`}
+            aria-expanded={isOpen}
+            className="text-ink-2 hover:text-ink p-1 rounded-card"
           >
-            {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            {isOpen ? (
+              <ChevronUp className="w-4 h-4" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="w-4 h-4" aria-hidden="true" />
+            )}
           </button>
         </div>
       </div>
 
       {/* Lista de partidos */}
       {isOpen && (
-        <div className="divide-y divide-slate-800/40">
+        <div className="divide-y divide-rule bg-paper">
           {league.partidos.map((match) => (
             <MatchCard key={match.id} match={match} />
           ))}
         </div>
       )}
-    </div>
+    </section>
   );
 };

@@ -45,90 +45,106 @@ export const Header: React.FC<HeaderProps> = ({
   }, []);
 
   return (
-    <header className="border-b border-slate-800/80 bg-[#090d16]/95 backdrop-blur sticky top-0 z-40">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
+    <header className="border-b-2 border-rule-2 bg-paper sticky top-0 z-[var(--z-sticky-nav)]">
+      <div className="max-w-[var(--container)] mx-auto px-4 sm:px-6 lg:px-10 py-2.5 flex flex-wrap items-center justify-between gap-3">
         {/* Brand / Logo */}
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-md bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center text-slate-950 font-black shadow-lg shadow-emerald-950/40">
-            <Zap className="w-5 h-5 fill-slate-950" />
+        <div className="flex items-center gap-3 min-w-0">
+          <div
+            className="w-8 h-8 rounded-card bg-ink text-accent flex items-center justify-center shrink-0"
+            aria-hidden="true"
+          >
+            <Zap className="w-4 h-4 fill-accent" />
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h1 className="text-base font-bold tracking-tight text-slate-100 uppercase font-mono">
-                Web<span className="text-emerald-400">Deportes</span>
+              <h1 className="font-display font-extrabold text-2xl leading-none tracking-[var(--tracking-display)] text-ink uppercase">
+                WebDeportes
               </h1>
-              <span className="text-[10px] tracking-wider uppercase px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-mono font-semibold">
+              <span className="text-xs px-2 py-0.5 rounded-card bg-paper-2 text-ink-2 border border-rule font-body font-medium">
                 Terminal
               </span>
             </div>
-            <p className="text-[11px] text-slate-400 font-mono">
-              FLASHSCORE NATIVE FEED • ZERO HEADLESS • ULTRA-FAST
+            <p className="text-xs text-muted font-body truncate" title={lastUpdated ? `Actualizado: ${lastUpdated}` : undefined}>
+              Feed nativo Flashscore, tiempo real
             </p>
           </div>
         </div>
 
         {/* Status Center (Caracas Clock & Stats) */}
-        <div className="hidden md:flex items-center gap-4 text-xs font-mono">
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-slate-900 border border-slate-800 text-slate-300">
-            <span className="text-slate-400">VET (UTC-4):</span>
-            <span className="font-semibold text-emerald-400 tabular-nums">{caracasTime || '--:--:--'}</span>
+        <div className="hidden md:flex items-center gap-2.5 text-xs">
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-card bg-paper-2 border border-rule text-ink-2 font-body">
+            <span className="text-muted">VET (UTC-4):</span>
+            <span className="font-mono font-medium text-ink tabular-nums">
+              {caracasTime || '--:--:--'}
+            </span>
           </div>
 
-          <div className="flex items-center gap-2 px-2.5 py-1 rounded bg-slate-900 border border-slate-800 text-slate-300">
-            <span>Partidos: <strong className="text-slate-100">{totalPartidos}</strong></span>
+          <div className="flex items-center gap-2 text-ink-2 font-body">
+            <span className="px-2.5 py-1 rounded-card bg-paper-2 border border-rule">
+              Partidos: <strong className="font-mono font-medium text-ink tabular-nums">{totalPartidos}</strong>
+            </span>
             {totalEnVivo > 0 && (
-              <span className="flex items-center gap-1 text-emerald-400 font-semibold">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
-                {totalEnVivo} en vivo
+              <span className="sport-display inline-flex items-center px-2.5 py-1 rounded-card bg-accent text-accent-ink border border-ink text-xs tabular-nums">
+                {totalEnVivo} EN VIVO
               </span>
             )}
           </div>
         </div>
 
         {/* System Controls & Sync Indicator */}
-        <div className="flex items-center gap-2 sm:gap-3 text-xs font-mono">
+        <div className="flex items-center gap-2 text-xs">
           {/* Connection status */}
           <div
-            className={`flex items-center gap-1.5 px-2 py-1 rounded border text-[11px] ${
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-card border font-body font-medium ${
               backendConnected
-                ? 'bg-emerald-950/30 text-emerald-400 border-emerald-800/40'
-                : 'bg-rose-950/30 text-rose-400 border-rose-800/40'
+                ? 'bg-paper-2 text-ink-2 border-rule'
+                : 'bg-paper-2 text-error border-error'
             }`}
             title={backendConnected ? 'Conexión con FastAPI activa' : 'Error conectando con backend'}
           >
             {backendConnected ? (
               <>
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                <span className="hidden sm:inline">CONECTADO</span>
+                <ShieldCheck className="w-3.5 h-3.5 text-success shrink-0" aria-hidden="true" />
+                <span className="hidden sm:inline">Conectado</span>
               </>
             ) : (
               <>
-                <AlertCircle className="w-3 h-3 text-rose-400" />
-                <span className="hidden sm:inline">DESCONECTADO</span>
+                <AlertCircle className="w-3.5 h-3.5 text-error shrink-0" aria-hidden="true" />
+                <span className="hidden sm:inline">Desconectado</span>
               </>
             )}
           </div>
 
           {/* Cache timer countdown */}
-          <div className="hidden lg:flex items-center gap-1 text-[11px] text-slate-400 bg-slate-900/80 px-2 py-1 rounded border border-slate-800/80">
-            <ShieldCheck className="w-3.5 h-3.5 text-teal-400" />
-            <span>Caché: <strong className="text-slate-300 tabular-nums">{cacheExpiresIn}s</strong></span>
+          <div className="hidden lg:flex items-center gap-1.5 text-xs text-muted bg-paper-2 px-2.5 py-1 rounded-card border border-rule font-body">
+            <span>
+              Caché: <strong className="font-mono font-medium text-ink tabular-nums">{cacheExpiresIn}s</strong>
+            </span>
           </div>
 
           {/* Auto-refresh countdown indicator */}
-          <div className="flex items-center gap-1.5 text-[11px] text-slate-400 bg-slate-900 px-2.5 py-1 rounded border border-slate-800">
-            <Radio className={`w-3 h-3 ${isFetching ? 'text-emerald-400 animate-spin' : 'text-slate-400'}`} />
-            <span className="tabular-nums">Auto: <strong className="text-slate-200">{autoRefreshSeconds}s</strong></span>
+          <div className="flex items-center gap-1.5 text-xs text-muted bg-paper-2 px-2.5 py-1 rounded-card border border-rule font-body">
+            <Radio
+              className={`w-3.5 h-3.5 shrink-0 ${isFetching ? 'text-ink animate-spin keep-motion' : 'text-muted'}`}
+              aria-hidden="true"
+            />
+            <span className="tabular-nums">
+              Auto: <strong className="font-mono font-medium text-ink">{autoRefreshSeconds}s</strong>
+            </span>
           </div>
 
           {/* Manual Refresh button */}
           <button
+            type="button"
             onClick={onRefresh}
             disabled={isFetching}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-slate-950 font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+            className="sport-btn flex items-center gap-1.5 px-3 py-1.5 bg-accent text-accent-ink border-2 border-ink hover:bg-paper-3 text-sm disabled:opacity-55 disabled:cursor-not-allowed"
             title="Refrescar datos ahora"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? 'animate-spin' : ''}`} />
+            <RefreshCw
+              className={`w-3.5 h-3.5 shrink-0 ${isFetching ? 'animate-spin keep-motion' : ''}`}
+              aria-hidden="true"
+            />
             <span className="hidden sm:inline">SYNC</span>
           </button>
         </div>

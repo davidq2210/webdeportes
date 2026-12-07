@@ -30,7 +30,7 @@ HEADERS = {
 
 # Caché en memoria para las predicciones de Vitisport separada por (sport, day_offset)
 _vitisport_cache: dict[tuple[str, int], dict[str, Any]] = {}
-_vitisport_lock = asyncio.Lock()
+_vitisport_locks: dict[tuple[str, int], asyncio.Lock] = {}
 
 NOISE_WORDS = {
     "fc", "cf", "cd", "cs", "sc", "ac", "as", "ca", "sk", "fk", "bk", "rk",
@@ -53,6 +53,101 @@ def normalizar_nombre(nombre: str) -> str:
     # 3. Filtrar palabras de ruido
     palabras = [w for w in texto.split() if w not in NOISE_WORDS]
     return " ".join(palabras) if palabras else texto.strip()
+
+
+def char_mask(texto: str) -> int:
+    """Bitmask de caracteres ASCII [a-z0-9 ] para acotar similitud en O(1)."""
+    mask = 0
+    for ch in texto:
+        o = ord(ch)
+        if 97 <= o <= 122:
+            mask |= 1 << (o - 97)
+        elif 48 <= o <= 57:
+            mask |= 1 << (26 + o - 48)
+        elif o == 32:
+            mask |= 1 << 36
+    return mask
+
+
+def similitud_normalizada(
+    na: str, la: int, ma: int, nb: str, lb: int, mb: int, umbral: float
+) -> float:
+    """Versión acotada de similitud_nombre con poda matemática exacta antes de SequenceMatcher."""
+    if not la or not lb:
+        return 0.0
+    if na == nb:
+        return 1.0
+    if la >= 4 and lb >= 4 and (
+        (not (ma & ~mb) and na in nb) or (not (mb & ~ma) and nb in na)
+    ):
+        return 0.92
+    inv_sum = 2.0 / (la + lb)
+    if (la if la < lb else lb) * inv_sum < umbral:
+        return 0.0
+    if (la - (ma & ~mb).bit_count()) * inv_sum < umbral:
+        return 0.0
+    if (lb - (mb & ~ma).bit_count()) * inv_sum < umbral:
+        return 0.0
+    sm = SequenceMatcher(None, na, nb)
+    if sm.quick_ratio() < umbral:
+        return 0.0
+    return sm.ratio()
+
+
+def construir_indice_equipos(
+    predicciones: list[dict[str, Any]],
+) -> tuple[
+    dict[tuple[str, str], dict[str, Any]],
+    list[tuple[str, int, int, str, int, int, dict[str, Any]]],
+]:
+    """Pre-indexa predicciones por (home, away) normalizado y bitmask para cruce O(1)/rápido."""
+    exact_index: dict[tuple[str, str], dict[str, Any]] = {}
+    items: list[tuple[str, int, int, str, int, int, dict[str, Any]]] = []
+    for pred in predicciones:
+        nh = normalizar_nombre(pred["home"])
+        na = normalizar_nombre(pred["away"])
+        if not nh or not na:
+            continue
+        if (nh, na) not in exact_index:
+            exact_index[(nh, na)] = pred
+        items.append((nh, len(nh), char_mask(nh), na, len(na), char_mask(na), pred))
+    return exact_index, items
+
+
+def buscar_en_indice_equipos(
+    local: str,
+    visitante: str,
+    exact_index: dict[tuple[str, str], dict[str, Any]],
+    items: list[tuple[str, int, int, str, int, int, dict[str, Any]]],
+    umbral: float = 0.74,
+) -> Optional[dict[str, Any]]:
+    """Busca el mejor match de (local, visitante) sobre un índice precomputado."""
+    nl = normalizar_nombre(local)
+    nv = normalizar_nombre(visitante)
+    if not nl or not nv:
+        return None
+
+    exact_hit = exact_index.get((nl, nv))
+    if exact_hit is not None:
+        return exact_hit
+
+    ll, ml = len(nl), char_mask(nl)
+    lv, mv = len(nv), char_mask(nv)
+    mejor_pred = None
+    mejor_similitud = 0.0
+
+    for nh, lh, mh, na, la, ma, pred in items:
+        s_loc = similitud_normalizada(nl, ll, ml, nh, lh, mh, umbral)
+        if s_loc < umbral:
+            continue
+        s_vis = similitud_normalizada(nv, lv, mv, na, la, ma, umbral)
+        if s_vis >= umbral:
+            sim_promedio = (s_loc + s_vis) * 0.5
+            if sim_promedio > mejor_similitud:
+                mejor_similitud = sim_promedio
+                mejor_pred = pred
+
+    return mejor_pred
 
 
 def similitud_nombre(a: str, b: str) -> float:
@@ -87,7 +182,9 @@ async def obtener_predicciones_vitisport(
     if cache_key in _vitisport_cache and ahora < _vitisport_cache[cache_key]["expires_at"]:
         return _vitisport_cache[cache_key]["data"]
 
-    async with _vitisport_lock:
+    lock = _vitisport_locks.setdefault(cache_key, asyncio.Lock())
+    async with lock:
+        ahora = time.time()
         if cache_key in _vitisport_cache and ahora < _vitisport_cache[cache_key]["expires_at"]:
             return _vitisport_cache[cache_key]["data"]
 
@@ -231,6 +328,17 @@ async def obtener_predicciones_vitisport_multidia(
     return predicciones_combinadas
 
 
+def _formatear_prediccion_vitisport(pred: dict[str, Any]) -> dict[str, str]:
+    return {
+        "index": pred["index"],
+        "prob_1": pred["prob_1"],
+        "prob_x": pred["prob_x"],
+        "prob_2": pred["prob_2"],
+        "marcador_probable": pred["marcador_probable"],
+        "tip": pred["tip"],
+    }
+
+
 def buscar_prediccion_partido(
     local: str, visitante: str, predicciones: list[dict[str, Any]], umbral: float = 0.74
 ) -> Optional[dict[str, str]]:
@@ -238,29 +346,9 @@ def buscar_prediccion_partido(
     Encuentra la mejor predicción para un partido dado de Flashscore
     comparando (local, visitante) contra Vitisport.
     """
-    mejor_pred = None
-    mejor_similitud = 0.0
-
-    for pred in predicciones:
-        s_loc = similitud_nombre(local, pred["home"])
-        s_vis = similitud_nombre(visitante, pred["away"])
-
-        if s_loc >= umbral and s_vis >= umbral:
-            sim_promedio = (s_loc + s_vis) / 2
-            if sim_promedio > mejor_similitud:
-                mejor_similitud = sim_promedio
-                mejor_pred = pred
-
-    if mejor_pred:
-        return {
-            "index": mejor_pred["index"],
-            "prob_1": mejor_pred["prob_1"],
-            "prob_x": mejor_pred["prob_x"],
-            "prob_2": mejor_pred["prob_2"],
-            "marcador_probable": mejor_pred["marcador_probable"],
-            "tip": mejor_pred["tip"],
-        }
-    return None
+    exact_index, items = construir_indice_equipos(predicciones)
+    mejor_pred = buscar_en_indice_equipos(local, visitante, exact_index, items, umbral=umbral)
+    return _formatear_prediccion_vitisport(mejor_pred) if mejor_pred else None
 
 
 async def enriquecer_partidos_con_predicciones(
@@ -284,7 +372,9 @@ async def enriquecer_partidos_con_predicciones(
                 p["prediction"] = None
         return
 
+    exact_index, items = construir_indice_equipos(predicciones)
     for p in partidos:
         local = p.get("local", "")
         visitante = p.get("visitante", "")
-        p["prediction"] = buscar_prediccion_partido(local, visitante, predicciones)
+        mejor_pred = buscar_en_indice_equipos(local, visitante, exact_index, items)
+        p["prediction"] = _formatear_prediccion_vitisport(mejor_pred) if mejor_pred else None

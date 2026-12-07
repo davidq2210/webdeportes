@@ -1,22 +1,27 @@
 import asyncio
 from datetime import datetime, timedelta
-from difflib import SequenceMatcher
 import logging
 import re
 import time
 from typing import Any, Optional
-import unicodedata
 from zoneinfo import ZoneInfo
 from bs4 import BeautifulSoup
 import curl_cffi.requests
 
-from app.scrapers.vitisport import normalizar_nombre, similitud_nombre
+from app.scrapers.vitisport import (
+    buscar_en_indice_equipos,
+    construir_indice_equipos,
+    normalizar_nombre,
+)
 
 logger = logging.getLogger(__name__)
 
 CARACAS_TZ = ZoneInfo("America/Caracas")
 
 CACHE_TTL = 1800.0  # 30 minutos
+COOLDOWN_SECONDS = 300.0  # 5 minutos sin reintentar ante HTTP 429 o timeout
+REQUEST_DELAY_SECONDS = 0.45
+REQUEST_TIMEOUT_SECONDS = 10
 
 FOREBET_SPORT_MAP = {
     "futbol": "futbol",
@@ -47,45 +52,92 @@ FOREBET_URLS: dict[str, dict[int, str]] = {
     },
 }
 
-FOREBET_TOP_LEAGUES = [
-    "https://www.forebet.com/es/predicciones-espana/la-liga",
-    "https://www.forebet.com/es/predicciones-espana/segunda-division",
-    "https://www.forebet.com/es/predicciones-inglaterra/premier-league",
-    "https://www.forebet.com/es/predicciones-italia/serie-a",
-    "https://www.forebet.com/es/predicciones-alemania/bundesliga",
-    "https://www.forebet.com/es/predicciones-francia/ligue-1",
-    "https://www.forebet.com/es/predictions-europe/uefa-champions-league",
-    "https://www.forebet.com/es/predictions-europe/uefa-europa-league",
-    "https://www.forebet.com/es/predictions-europe/uefa-europa-conference-league",
-    "https://www.forebet.com/es/predicciones-paises-bajos/eredivision",
-    "https://www.forebet.com/es/predicciones-portugal/liga-portugal",
-    "https://www.forebet.com/es/predicciones-argentina/liga-profesional",
-    "https://www.forebet.com/es/predicciones-brasil/serie-a",
-]
-
-# Caché en memoria para las predicciones de Forebet separada por (sport, day_offset)
+# Control global de concurrencia, caché y circuit-breaker en memoria
+_forebet_semaphore = asyncio.Semaphore(2)
 _forebet_cache: dict[tuple[str, int], dict[str, Any]] = {}
-_forebet_lock = asyncio.Lock()
+_forebet_locks: dict[tuple[str, int], asyncio.Lock] = {}
+_forebet_cooldown_until: float = 0.0
 
 
-def _fetch_forebet_html(url: str) -> str:
-    """Ejecuta la petición sincrónica con curl_cffi impersonando Chrome para evadir Cloudflare."""
+def _en_cooldown(ahora: Optional[float] = None) -> bool:
+    ts = time.time() if ahora is None else ahora
+    return ts < _forebet_cooldown_until
+
+
+def _activar_cooldown(motivo: str) -> None:
+    global _forebet_cooldown_until
+    ya_activo = _en_cooldown()
+    _forebet_cooldown_until = max(_forebet_cooldown_until, time.time() + COOLDOWN_SECONDS)
+    if not ya_activo:
+        logger.warning(
+            f"Circuit-breaker de Forebet activado por {int(COOLDOWN_SECONDS)}s ({motivo})."
+        )
+
+
+def _obtener_cache(
+    cache_key: tuple[str, int], permitir_expirada: bool = False
+) -> Optional[list[dict[str, Any]]]:
+    entry = _forebet_cache.get(cache_key)
+    if not entry:
+        return None
+    if permitir_expirada or time.time() < entry["expires_at"]:
+        return entry["data"]
+    return None
+
+
+def _fetch_forebet_html(url: str) -> tuple[str, bool, str]:
+    """
+    Ejecuta la petición sincrónica con curl_cffi impersonando Chrome para evadir Cloudflare.
+    Retorna (html, tripped_circuit_breaker, motivo).
+    """
     try:
         resp = curl_cffi.requests.get(
             url,
             impersonate="chrome",
-            timeout=25,
+            timeout=REQUEST_TIMEOUT_SECONDS,
             headers={
                 "Accept-Language": "es-ES,es;q=0.9,en;q=0.8",
             },
         )
+        if resp.status_code == 429:
+            logger.warning(f"Forebet respondió HTTP 429 (Too Many Requests) para {url}")
+            return "", True, f"HTTP 429 en {url}"
         if resp.status_code != 200:
             logger.warning(f"Forebet respondió status {resp.status_code} para {url}")
-            return ""
-        return resp.text
+            return "", False, ""
+        return resp.text, False, ""
+    except (
+        curl_cffi.requests.exceptions.Timeout,
+        curl_cffi.requests.exceptions.ConnectTimeout,
+        curl_cffi.requests.exceptions.ReadTimeout,
+    ) as e:
+        logger.warning(f"Timeout al consultar Forebet ({url}): {e}")
+        return "", True, f"timeout en {url}"
     except Exception as e:
-        logger.error(f"Excepción en curl_cffi al consultar {url}: {e}")
-        return ""
+        if "timeout" in str(e).lower() or "timed out" in str(e).lower():
+            logger.warning(f"Timeout al consultar Forebet ({url}): {e}")
+            return "", True, f"timeout en {url}"
+        logger.warning(f"Error en curl_cffi al consultar {url}: {e}")
+        return "", False, ""
+
+
+async def _fetch_url_con_limite(url: str) -> tuple[str, bool]:
+    """Respeta el semáforo global, la pausa anti-ráfaga y el circuit-breaker."""
+    if _en_cooldown():
+        return "", True
+
+    async with _forebet_semaphore:
+        if _en_cooldown():
+            return "", True
+
+        await asyncio.sleep(REQUEST_DELAY_SECONDS)
+        if _en_cooldown():
+            return "", True
+
+        html, tripped, motivo = await asyncio.to_thread(_fetch_forebet_html, url)
+        if tripped:
+            _activar_cooldown(motivo)
+        return html, tripped
 
 
 def _parsear_html_forebet(html: str) -> list[dict[str, Any]]:
@@ -152,63 +204,64 @@ async def obtener_predicciones_forebet(
     """
     Descarga y parsea los pronósticos de Forebet para el deporte y offset de día
     (-1: Ayer, 0: Hoy, 1: Mañana) con caché TTL de 30 minutos (1800s).
-    Para fútbol, consulta tanto las páginas generales como la vista completa 1x2,
-    la fecha YYYY-MM-DD y las ligas principales para asegurar cobertura exhaustiva.
+    Para fútbol, consulta únicamente 2 URLs por fecha (vista del día y vista
+    completa 1X2 por fecha YYYY-MM-DD en America/Caracas). Para básquetbol y
+    voleibol mantiene 1 URL por día. Respeta semáforo global y cooldown ante 429/timeout.
     """
     sport_key = FOREBET_SPORT_MAP.get(sport.lower())
     if not sport_key or sport_key not in FOREBET_URLS or day_offset not in FOREBET_URLS[sport_key]:
         return []
 
     cache_key = (sport_key, day_offset)
-    ahora = time.time()
+    cached = _obtener_cache(cache_key)
+    if cached is not None:
+        return cached
 
-    if cache_key in _forebet_cache and ahora < _forebet_cache[cache_key]["expires_at"]:
-        return _forebet_cache[cache_key]["data"]
+    if _en_cooldown():
+        return _obtener_cache(cache_key, permitir_expirada=True) or []
 
-    async with _forebet_lock:
-        if cache_key in _forebet_cache and ahora < _forebet_cache[cache_key]["expires_at"]:
-            return _forebet_cache[cache_key]["data"]
+    lock = _forebet_locks.setdefault(cache_key, asyncio.Lock())
+    async with lock:
+        cached = _obtener_cache(cache_key)
+        if cached is not None:
+            return cached
+
+        if _en_cooldown():
+            return _obtener_cache(cache_key, permitir_expirada=True) or []
 
         urls: list[str] = [FOREBET_URLS[sport_key][day_offset]]
-
         if sport_key == "futbol":
             fecha_obj = datetime.now(CARACAS_TZ).date() + timedelta(days=day_offset)
             fecha_str = fecha_obj.strftime("%Y-%m-%d")
-
-            # Páginas 1X2 por día específico
-            if day_offset == 0:
-                urls.append("https://www.forebet.com/es/predicciones-para-hoy/predicciones-1x2")
-            elif day_offset == 1:
-                urls.append("https://www.forebet.com/es/predicciones-para-manana/predicciones-1x2")
-            elif day_offset == -1:
-                urls.append("https://www.forebet.com/es/predicciones-para-ayer/predicciones-1x2")
-
-            # Vista general completa 1x2 y por fecha YYYY-MM-DD
-            urls.extend([
-                "https://www.forebet.com/es/predicciones-de-futbol/predicciones-1x2",
-                f"https://www.forebet.com/es/predicciones-de-futbol/predicciones-1x2/{fecha_str}",
-                f"https://www.forebet.com/es/predicciones-de-futbol/{fecha_str}",
-            ])
-
-            # Ligas principales donde residen partidos de alto interés
-            urls.extend(FOREBET_TOP_LEAGUES)
+            urls.append(
+                f"https://www.forebet.com/es/predicciones-de-futbol/predicciones-1x2/{fecha_str}"
+            )
 
         try:
-            tasks = [asyncio.to_thread(_fetch_forebet_html, u) for u in urls]
-            html_results = await asyncio.gather(*tasks, return_exceptions=True)
+            tasks = [_fetch_url_con_limite(u) for u in urls]
+            results = await asyncio.gather(*tasks, return_exceptions=True)
 
             predicciones: list[dict[str, Any]] = []
             vistos: set[tuple[str, str]] = set()
+            tripped = False
 
-            for res in html_results:
-                if isinstance(res, str) and res:
-                    partidos_extraidos = _parsear_html_forebet(res)
-                    for p in partidos_extraidos:
-                        key = (normalizar_nombre(p["home"]), normalizar_nombre(p["away"]))
-                        if key not in vistos and key[0] and key[1]:
-                            vistos.add(key)
-                            predicciones.append(p)
+            for res in results:
+                if isinstance(res, tuple):
+                    html, url_tripped = res
+                    if url_tripped:
+                        tripped = True
+                    if isinstance(html, str) and html:
+                        partidos_extraidos = _parsear_html_forebet(html)
+                        for p in partidos_extraidos:
+                            key = (normalizar_nombre(p["home"]), normalizar_nombre(p["away"]))
+                            if key not in vistos and key[0] and key[1]:
+                                vistos.add(key)
+                                predicciones.append(p)
 
+            if (tripped or _en_cooldown()) and not predicciones:
+                return _obtener_cache(cache_key, permitir_expirada=True) or []
+
+            ahora = time.time()
             logger.info(
                 f"Forebet ({sport_key}, offset={day_offset}): {len(predicciones)} predicciones únicas extraídas de {len(urls)} fuentes."
             )
@@ -221,24 +274,22 @@ async def obtener_predicciones_forebet(
 
         except Exception as e:
             logger.error(f"Error al procesar Forebet ({sport_key}, offset={day_offset}): {e}")
-            if cache_key in _forebet_cache:
-                return _forebet_cache[cache_key]["data"]
-            return []
+            return _obtener_cache(cache_key, permitir_expirada=True) or []
 
 
 async def obtener_predicciones_forebet_multidia(
     sport: str = "futbol", day_offset: int = 0
 ) -> list[dict[str, Any]]:
     """
-    Combina en memoria los pronósticos de [day_offset, day_offset + 1, day_offset - 1]
-    (cubriendo desfase horario CET vs. UTC-4) reutilizando la caché TTL de 1800s.
-    Prioriza el día solicitado y deduplica partidos por (local, visitante).
+    Combina en memoria los pronósticos de [day_offset, day_offset + 1]
+    (cubriendo desfase horario CET vs. UTC-4 sin multiplicar ráfagas) reutilizando
+    la caché TTL de 1800s. Prioriza el día solicitado y deduplica por (local, visitante).
     """
     sport_key = FOREBET_SPORT_MAP.get(sport.lower(), sport.lower())
     target_days = [day_offset]
-    for d in (day_offset + 1, day_offset - 1):
-        if -1 <= d <= 1 and d not in target_days:
-            target_days.append(d)
+    next_day = day_offset + 1
+    if -1 <= next_day <= 1 and next_day not in target_days:
+        target_days.append(next_day)
 
     tasks = [obtener_predicciones_forebet(sport=sport_key, day_offset=d) for d in target_days]
     resultados = await asyncio.gather(*tasks, return_exceptions=True)
@@ -257,6 +308,17 @@ async def obtener_predicciones_forebet_multidia(
     return predicciones_combinadas
 
 
+def _formatear_prediccion(pred: dict[str, Any]) -> dict[str, str]:
+    return {
+        "prob_1": pred["prob_1"],
+        "prob_x": pred["prob_x"],
+        "prob_2": pred["prob_2"],
+        "marcador_probable": pred["marcador_probable"],
+        "tip": pred["tip"],
+        "avg_goles": pred["avg_goles"],
+    }
+
+
 def buscar_prediccion_forebet(
     local: str, visitante: str, predicciones: list[dict[str, Any]], umbral: float = 0.74
 ) -> Optional[dict[str, str]]:
@@ -264,29 +326,9 @@ def buscar_prediccion_forebet(
     Encuentra la mejor predicción para un partido dado de Flashscore
     comparando (local, visitante) contra Forebet con SequenceMatcher >= umbral.
     """
-    mejor_pred = None
-    mejor_similitud = 0.0
-
-    for pred in predicciones:
-        s_loc = similitud_nombre(local, pred["home"])
-        s_vis = similitud_nombre(visitante, pred["away"])
-
-        if s_loc >= umbral and s_vis >= umbral:
-            sim_promedio = (s_loc + s_vis) / 2
-            if sim_promedio > mejor_similitud:
-                mejor_similitud = sim_promedio
-                mejor_pred = pred
-
-    if mejor_pred:
-        return {
-            "prob_1": mejor_pred["prob_1"],
-            "prob_x": mejor_pred["prob_x"],
-            "prob_2": mejor_pred["prob_2"],
-            "marcador_probable": mejor_pred["marcador_probable"],
-            "tip": mejor_pred["tip"],
-            "avg_goles": mejor_pred["avg_goles"],
-        }
-    return None
+    exact_index, items = construir_indice_equipos(predicciones)
+    mejor_pred = buscar_en_indice_equipos(local, visitante, exact_index, items, umbral=umbral)
+    return _formatear_prediccion(mejor_pred) if mejor_pred else None
 
 
 def calcular_consenso(
@@ -370,8 +412,10 @@ async def enriquecer_partidos_con_forebet(
                 p["consensus"] = False
         return
 
+    exact_index, items = construir_indice_equipos(predicciones)
     for p in partidos:
         local = p.get("local", "")
         visitante = p.get("visitante", "")
-        p["forebet"] = buscar_prediccion_forebet(local, visitante, predicciones)
+        mejor_pred = buscar_en_indice_equipos(local, visitante, exact_index, items)
+        p["forebet"] = _formatear_prediccion(mejor_pred) if mejor_pred else None
         p["consensus"] = calcular_consenso(p.get("prediction"), p.get("forebet"))

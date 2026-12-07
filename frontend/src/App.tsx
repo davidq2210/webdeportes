@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Header } from './components/Header';
 import { Controls } from './components/Controls';
 import { LeagueSection } from './components/LeagueSection';
@@ -42,11 +42,11 @@ const DEFAULT_PINNED_LEAGUES = [
 export const App: React.FC = () => {
   // Configuración de deportes y estado de selección
   const [sports, setSports] = useState<SportInfo[]>([
-    { id: 'futbol', name: 'Fútbol', icon: '⚽', flashscore_id: '1' },
-    { id: 'beisbol', name: 'Béisbol', icon: '⚾', flashscore_id: '6' },
-    { id: 'basquetbol', name: 'Básquetbol', icon: '🏀', flashscore_id: '3' },
-    { id: 'tenis', name: 'Tenis', icon: '🎾', flashscore_id: '2' },
-    { id: 'voleibol', name: 'Voleibol', icon: '🏐', flashscore_id: '12' },
+    { id: 'futbol', name: 'Fútbol', icon: 'futbol', flashscore_id: '1' },
+    { id: 'beisbol', name: 'Béisbol', icon: 'beisbol', flashscore_id: '6' },
+    { id: 'basquetbol', name: 'Básquetbol', icon: 'basquetbol', flashscore_id: '3' },
+    { id: 'tenis', name: 'Tenis', icon: 'tenis', flashscore_id: '2' },
+    { id: 'voleibol', name: 'Voleibol', icon: 'voleibol', flashscore_id: '12' },
   ]);
   const [selectedSport, setSelectedSport] = useState<string>('beisbol');
   const [dayOffset, setDayOffset] = useState<DayOffset>(0);
@@ -265,7 +265,7 @@ export const App: React.FC = () => {
   }, [data, searchQuery, statusFilter, onlyConsensus]);
 
   return (
-    <div className="min-h-screen bg-[#090d16] text-slate-100 flex flex-col font-sans">
+    <div className="min-h-screen bg-paper text-ink flex flex-col font-body">
       {/* Header Fijo */}
       <Header
         backendConnected={backendConnected}
@@ -304,17 +304,18 @@ export const App: React.FC = () => {
       />
 
       {/* Contenido Principal */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex-1 w-full">
+      <main className="max-w-[var(--container)] mx-auto px-4 sm:px-6 lg:px-10 py-5 flex-1 w-full">
         {/* Banner de Error si se desconecta el backend */}
         {errorMsg && (
-          <div className="mb-4 p-3 rounded-lg bg-rose-950/40 border border-rose-800/80 text-rose-300 text-xs font-mono flex items-center justify-between gap-3">
+          <div className="mb-4 p-3 rounded-card bg-paper-2 border border-rule border-l-4 border-l-error text-error text-xs font-body flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
-              <span>{errorMsg}</span>
+              <AlertCircle className="w-4 h-4 text-error shrink-0" aria-hidden="true" />
+              <span className="font-medium">{errorMsg}</span>
             </div>
             <button
+              type="button"
               onClick={() => loadScores(true)}
-              className="px-2 py-1 rounded bg-rose-900/60 hover:bg-rose-800 text-rose-200 text-xs font-semibold"
+              className="sport-btn px-3 py-1 bg-ink text-paper text-xs shrink-0 hover:bg-ink-2"
             >
               Reintentar
             </button>
@@ -323,28 +324,31 @@ export const App: React.FC = () => {
 
         {/* Estado de Carga Inicial */}
         {isLoading ? (
-          <div className="py-20 flex flex-col items-center justify-center text-center">
-            <RefreshCw className="w-8 h-8 text-emerald-400 animate-spin mb-3" />
-            <p className="text-sm font-mono text-slate-400 tracking-wider">
-              CONSULTANDO FEEDS EN VIVO DE FLASHSCORE...
+          <div className="py-20 flex flex-col items-center justify-center text-center border-t-2 border-b-2 border-rule bg-paper-2">
+            <RefreshCw className="w-7 h-7 text-ink animate-spin keep-motion mb-3" aria-hidden="true" />
+            <p className="sport-display text-lg text-ink">
+              Consultando feeds en vivo de Flashscore
+            </p>
+            <p className="text-xs font-body text-muted mt-1">
+              Sincronizando marcadores y pronósticos cruzados
             </p>
           </div>
         ) : viewMode === 'por_probabilidad' ? (
           <div>
-            <div className="flex items-center justify-between mb-3 pb-1 border-b border-amber-500/30">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3 pb-2 border-b-2 border-rule-2">
               <div className="flex items-center gap-2">
-                <Percent className="w-4 h-4 text-amber-400" />
-                <h3 className="text-xs font-mono font-bold tracking-wider uppercase text-amber-400">
-                  Ranking por Probabilidad (% Mayor a Menor) ({probabilityRankedMatches.length})
-                </h3>
+                <Percent className="w-4 h-4 text-ink shrink-0" aria-hidden="true" />
+                <h2 className="font-display font-extrabold uppercase text-xl text-ink tracking-[var(--tracking-display)] tabular-nums">
+                  Ranking por Probabilidad ({probabilityRankedMatches.length})
+                </h2>
               </div>
-              <span className="text-[11px] font-mono text-slate-400">
-                Lista plana sin importar hora ni liga • Orden descendente
+              <span className="text-xs font-body text-muted">
+                Lista plana de mayor a menor porcentaje, sin agrupar por hora ni liga
               </span>
             </div>
 
             {probabilityRankedMatches.length > 0 ? (
-              <div className="bg-[#0b101c] border border-slate-800 rounded-lg overflow-hidden shadow-md divide-y divide-slate-800/40">
+              <div className="border-t-2 border-rule-2 border-b border-rule divide-y divide-rule bg-paper">
                 {probabilityRankedMatches.map(({ match, maxProb }) => (
                   <MatchCard
                     key={match.id}
@@ -355,23 +359,24 @@ export const App: React.FC = () => {
                 ))}
               </div>
             ) : (
-              <div className="py-16 text-center border border-dashed border-slate-800 rounded-xl bg-slate-950/40">
-                <p className="text-base font-semibold text-slate-300 mb-1">
+              <div className="py-16 px-4 text-center border-t-2 border-b-2 border-rule bg-paper-2">
+                <h2 className="font-display font-extrabold uppercase text-xl text-ink mb-1">
                   No se encontraron pronósticos de probabilidad
-                </p>
-                <p className="text-xs font-mono text-slate-400 max-w-md mx-auto">
+                </h2>
+                <p className="text-sm font-body text-muted max-w-md mx-auto">
                   {searchQuery
                     ? `No hay pronósticos coincidentes con "${searchQuery}".`
                     : 'No hay partidos con porcentajes de probabilidad estimados para la selección actual.'}
                 </p>
                 {(searchQuery || statusFilter !== 'todos' || onlyConsensus) && (
                   <button
+                    type="button"
                     onClick={() => {
                       setSearchQuery('');
                       setStatusFilter('todos');
                       setOnlyConsensus(false);
                     }}
-                    className="mt-4 px-3 py-1.5 rounded-md text-xs font-mono bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"
+                    className="sport-btn mt-4 px-4 py-1.5 text-sm bg-accent text-accent-ink border-2 border-ink hover:bg-paper-3"
                   >
                     Restablecer Filtros
                   </button>
@@ -383,14 +388,14 @@ export const App: React.FC = () => {
           <>
             {/* SECCIÓN 1: LIGAS FIJADAS (FAVORITAS) */}
             {pinnedLeagueList.length > 0 && (
-              <div className="mb-6">
-                <div className="flex items-center gap-2 mb-2.5 pb-1 border-b border-amber-500/20">
-                  <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
-                  <h3 className="text-xs font-mono font-bold tracking-wider uppercase text-amber-400">
+              <div className="mb-8">
+                <div className="flex items-center gap-2 mb-3 pb-1.5 border-b-2 border-ink">
+                  <Star className="w-4 h-4 text-ink fill-accent shrink-0" aria-hidden="true" />
+                  <h2 className="font-display font-extrabold uppercase text-xl text-ink tracking-[var(--tracking-display)] tabular-nums">
                     Ligas Fijadas ({pinnedLeagueList.length})
-                  </h3>
+                  </h2>
                 </div>
-                <div className="space-y-3">
+                <div className="space-y-4">
                   {pinnedLeagueList.map((league) => (
                     <LeagueSection
                       key={league.nombre}
@@ -406,15 +411,15 @@ export const App: React.FC = () => {
             {/* SECCIÓN 2: OTRAS LIGAS */}
             {otherLeagueList.length > 0 && (
               <div>
-                <div className="flex items-center justify-between mb-2.5 pb-1 border-b border-slate-800/80">
-                  <h3 className="text-xs font-mono font-bold tracking-wider uppercase text-slate-400">
+                <div className="flex items-baseline justify-between gap-2 mb-3 pb-1.5 border-b-2 border-rule-2">
+                  <h2 className="font-display font-extrabold uppercase text-xl text-ink tracking-[var(--tracking-display)] tabular-nums">
                     {pinnedLeagueList.length > 0 ? 'Otras Competiciones' : 'Competiciones'} ({otherLeagueList.length})
-                  </h3>
-                  <span className="text-[11px] font-mono text-slate-400">
+                  </h2>
+                  <span className="text-xs font-mono text-muted tabular-nums">
                     {totalFilteredMatches} partidos mostrados
                   </span>
                 </div>
-                <div className="space-y-3">
+                <div className="space-y-4">
                   {otherLeagueList.map((league) => (
                     <LeagueSection
                       key={league.nombre}
@@ -429,11 +434,11 @@ export const App: React.FC = () => {
 
             {/* ESTADO VACÍO (Si ningún partido coincide con los filtros) */}
             {pinnedLeagueList.length === 0 && otherLeagueList.length === 0 && (
-              <div className="py-16 text-center border border-dashed border-slate-800 rounded-xl bg-slate-950/40">
-                <p className="text-base font-semibold text-slate-300 mb-1">
+              <div className="py-16 px-4 text-center border-t-2 border-b-2 border-rule bg-paper-2">
+                <h2 className="font-display font-extrabold uppercase text-xl text-ink mb-1">
                   No se encontraron partidos
-                </p>
-                <p className="text-xs font-mono text-slate-400 max-w-md mx-auto">
+                </h2>
+                <p className="text-sm font-body text-muted max-w-md mx-auto">
                   {searchQuery
                     ? `No hay coincidencias para "${searchQuery}" con el filtro actual.`
                     : statusFilter === 'en_vivo'
@@ -442,12 +447,13 @@ export const App: React.FC = () => {
                 </p>
                 {(searchQuery || statusFilter !== 'todos' || onlyWithPrediction) && (
                   <button
+                    type="button"
                     onClick={() => {
                       setSearchQuery('');
                       setStatusFilter('todos');
                       setOnlyWithPrediction(false);
                     }}
-                    className="mt-4 px-3 py-1.5 rounded-md text-xs font-mono bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"
+                    className="sport-btn mt-4 px-4 py-1.5 text-sm bg-accent text-accent-ink border-2 border-ink hover:bg-paper-3"
                   >
                     Restablecer Filtros
                   </button>
@@ -459,10 +465,10 @@ export const App: React.FC = () => {
       </main>
 
       {/* Footer Minimalista */}
-      <footer className="border-t border-slate-800/60 py-3 text-center text-[11px] font-mono text-slate-400 bg-[#070b13]">
-        <div className="max-w-7xl mx-auto px-4 flex flex-wrap items-center justify-between gap-2">
-          <span>WebDeportes Personal Dashboard • Sin anuncios • Sin tracking</span>
-          <span>Feed: Flashscore.com.ve • TTL Caché: 45s</span>
+      <footer className="border-t-2 border-rule-2 py-3 text-xs font-body text-muted bg-paper-2">
+        <div className="max-w-[var(--container)] mx-auto px-4 sm:px-6 lg:px-10 flex flex-wrap items-center justify-between gap-2">
+          <span>WebDeportes Personal Dashboard, sin anuncios ni tracking</span>
+          <span className="font-mono tabular-nums">Feed: Flashscore.com.ve, TTL Caché: 45s</span>
         </div>
       </footer>
     </div>

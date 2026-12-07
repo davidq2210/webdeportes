@@ -1,30 +1,10 @@
+/* Hallmark · shape: app screen · genre: editorial · theme: sport (by request) · redesign: restyle
+ * nav: sticky top bar (kept) · signature: cross-referenced VITI/FORE match sheet · states: loading, empty, error, full
+ * axes: light/display-condensed/chromatic-volt · posture: restrained · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P5 H5 E5 S5 R4 V4 · weakest: R, dense match-sheet controls risk volt sprawl; restricted volt strictly to live, consensus, and active tab fills */
+@import "./tokens.css";
+@import "./base.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-
-@layer base {
-  body {
-    background-color: #090d16;
-    color: #e2e8f0;
-    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  }
-}
-
-/* Custom dark scrollbar for terminal vibe */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-::-webkit-scrollbar-track {
-  background: #090d16;
-}
-
-::-webkit-scrollbar-thumb {
-  background: #1e293b;
-  border-radius: 3px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: #334155;
-}
