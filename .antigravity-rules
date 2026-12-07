@@ -1,0 +1,3 @@
+# Directivas Activas: ECC (Everything Claude Code)
+- Revisa las directrices y habilidades en: .agents/skills/ y .ecc/
+- Protocolo /dev-team: opera bajo flujo estructurado (Planificación de Arquitectura -> Subagente -> Implementación -> Validación/Build).
