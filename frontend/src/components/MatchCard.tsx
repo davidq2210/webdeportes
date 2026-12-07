@@ -1,13 +1,77 @@
 import React from 'react';
-import { Match } from '../types';
+import { DayOffset, Match, ParleyPick, ParleySource } from '../types';
+import { useParley } from '../context/ParleyContext';
+import { parseProbPercent } from '../utils/parleyMath';
 
 interface MatchCardProps {
   match: Match;
+  sportId?: string;
+  sportName?: string;
+  dayOffset?: DayOffset;
   showLeagueBadge?: boolean;
   maxProbability?: number;
 }
 
-export const MatchCard: React.FC<MatchCardProps> = ({ match, showLeagueBadge, maxProbability }) => {
+export const MatchCard: React.FC<MatchCardProps> = ({
+  match,
+  sportId = 'futbol',
+  sportName = 'Deporte',
+  dayOffset = 0,
+  showLeagueBadge,
+  maxProbability,
+}) => {
+  const { legsByMatchId, togglePick } = useParley();
+  const selectedLeg = legsByMatchId[match.id];
+
+  const handleSelectPick = (
+    pick: ParleyPick,
+    source: ParleySource,
+    probStr?: string | null
+  ) => {
+    togglePick({
+      match,
+      sportId,
+      sportName,
+      dayOffset,
+      pick,
+      source,
+      modelProb: source === 'MANUAL' ? null : parseProbPercent(probStr),
+    });
+  };
+
+  const renderPickButton = (
+    pick: ParleyPick,
+    source: ParleySource,
+    probStr?: string | null
+  ) => {
+    const isActive = selectedLeg?.source === source && selectedLeg?.pick === pick;
+    const titleAction = isActive ? 'Quitar del boleto parley' : 'Añadir al boleto parley';
+
+    return (
+      <button
+        type="button"
+        onClick={() => handleSelectPick(pick, source, probStr)}
+        aria-pressed={isActive}
+        title={`${titleAction} (Pick ${pick} · ${source})`}
+        className={`sport-btn inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] leading-none border tabular-nums ${
+          isActive
+            ? 'bg-accent text-accent-ink border-ink'
+            : 'bg-paper text-ink-2 border-rule hover:border-ink hover:text-ink hover:bg-paper-2'
+        }`}
+      >
+        <span>{pick}</span>
+        {probStr && (
+          <strong
+            className={`font-mono font-medium tabular-nums ${
+              isActive ? 'text-accent-ink' : 'text-ink'
+            }`}
+          >
+            {probStr}
+          </strong>
+        )}
+      </button>
+    );
+  };
   const isLive = match.en_vivo;
   const isFinished = match.estado_codigo === '3' || match.estado_codigo === '10' || match.estado === 'Finalizado';
   const isUpcoming = match.estado_codigo === '1';
@@ -199,9 +263,9 @@ export const MatchCard: React.FC<MatchCardProps> = ({ match, showLeagueBadge, ma
         </div>
       </div>
 
-      {/* Columna Pronósticos (Vitisport / Forebet / Consenso) */}
-      {(match.prediction || match.forebet) && (
-        <div className="shrink-0 flex items-center gap-2">
+      {/* Columna Pronósticos (Vitisport / Forebet / Consenso) o Picks Rápidos */}
+      {match.prediction || match.forebet ? (
+        <div className="shrink-0 flex items-center gap-2 max-w-full">
           {match.consensus && (
             <span
               className="sport-display shrink-0 text-xs px-2 py-1 rounded-card bg-accent text-accent-ink border border-ink"
@@ -220,7 +284,7 @@ export const MatchCard: React.FC<MatchCardProps> = ({ match, showLeagueBadge, ma
           >
             {/* Fila Vitisport */}
             {match.prediction && (
-              <div className="flex items-center justify-between gap-2 py-0.5 leading-none">
+              <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 py-1 leading-none">
                 <div className="flex items-center gap-1.5">
                   <span className="sport-display text-[11px] px-1.5 py-0.5 rounded-card bg-ink text-paper">
                     VITI
@@ -241,23 +305,11 @@ export const MatchCard: React.FC<MatchCardProps> = ({ match, showLeagueBadge, ma
                   )}
                 </div>
 
-                {/* Porcentajes 1 | X | 2 */}
-                <div className="hidden sm:flex items-center gap-1.5 text-[11px] font-body text-muted">
-                  <span>
-                    1: <strong className="font-mono font-medium text-ink tabular-nums">{match.prediction.prob_1}</strong>
-                  </span>
-                  {match.prediction.prob_x && (
-                    <>
-                      <span className="text-rule">|</span>
-                      <span>
-                        X: <strong className="font-mono font-medium text-ink tabular-nums">{match.prediction.prob_x}</strong>
-                      </span>
-                    </>
-                  )}
-                  <span className="text-rule">|</span>
-                  <span>
-                    2: <strong className="font-mono font-medium text-ink tabular-nums">{match.prediction.prob_2}</strong>
-                  </span>
+                {/* Botones clicables 1 | X | 2 */}
+                <div className="flex items-center gap-1" role="group" aria-label="Picks Vitisport">
+                  {renderPickButton('1', 'VITI', match.prediction.prob_1)}
+                  {match.prediction.prob_x && renderPickButton('X', 'VITI', match.prediction.prob_x)}
+                  {renderPickButton('2', 'VITI', match.prediction.prob_2)}
                 </div>
 
                 <div className="flex items-center gap-1">
@@ -283,7 +335,7 @@ export const MatchCard: React.FC<MatchCardProps> = ({ match, showLeagueBadge, ma
 
             {/* Fila Forebet */}
             {match.forebet && (
-              <div className="flex items-center justify-between gap-2 py-0.5 leading-none">
+              <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 py-1 leading-none">
                 <div className="flex items-center gap-1.5">
                   <span className="sport-display text-[11px] px-1.5 py-0.5 rounded-card bg-paper-3 text-ink border border-rule-2">
                     FORE
@@ -299,23 +351,11 @@ export const MatchCard: React.FC<MatchCardProps> = ({ match, showLeagueBadge, ma
                   )}
                 </div>
 
-                {/* Porcentajes 1 | X | 2 */}
-                <div className="hidden sm:flex items-center gap-1.5 text-[11px] font-body text-muted">
-                  <span>
-                    1: <strong className="font-mono font-medium text-ink tabular-nums">{match.forebet.prob_1}</strong>
-                  </span>
-                  {match.forebet.prob_x && (
-                    <>
-                      <span className="text-rule">|</span>
-                      <span>
-                        X: <strong className="font-mono font-medium text-ink tabular-nums">{match.forebet.prob_x}</strong>
-                      </span>
-                    </>
-                  )}
-                  <span className="text-rule">|</span>
-                  <span>
-                    2: <strong className="font-mono font-medium text-ink tabular-nums">{match.forebet.prob_2}</strong>
-                  </span>
+                {/* Botones clicables 1 | X | 2 */}
+                <div className="flex items-center gap-1" role="group" aria-label="Picks Forebet">
+                  {renderPickButton('1', 'FORE', match.forebet.prob_1)}
+                  {match.forebet.prob_x && renderPickButton('X', 'FORE', match.forebet.prob_x)}
+                  {renderPickButton('2', 'FORE', match.forebet.prob_2)}
                 </div>
 
                 <div className="flex items-center gap-1">
@@ -339,6 +379,18 @@ export const MatchCard: React.FC<MatchCardProps> = ({ match, showLeagueBadge, ma
               </div>
             )}
           </div>
+        </div>
+      ) : (
+        /* Botones rápidos 1 | X | 2 cuando el partido no tiene pronóstico */
+        <div
+          className="shrink-0 flex items-center gap-1.5 px-2 py-1 border-t border-b border-rule bg-paper-2"
+          role="group"
+          aria-label="Picks rápidos Parley"
+        >
+          <span className="text-[11px] font-body text-muted">Pick:</span>
+          {renderPickButton('1', 'MANUAL')}
+          {renderPickButton('X', 'MANUAL')}
+          {renderPickButton('2', 'MANUAL')}
         </div>
       )}
 

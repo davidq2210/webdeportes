@@ -1,6 +1,12 @@
-INFO:     Started server process [71512]
+INFO:     Started server process [94423]
 INFO:     Waiting for application startup.
 INFO:     Application startup complete.
 INFO:     Uvicorn running on http://127.0.0.1:8020 (Press CTRL+C to quit)
-INFO:     127.0.0.1:39110 - "GET /api/scores/futbol?day=0 HTTP/1.1" 200 OK
-INFO:     127.0.0.1:40786 - "GET /api/scores/futbol?day=0 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55710 - "GET /api/sports HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57312 - "GET /api/sports HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57320 - "GET /api/sports HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57318 - "GET /api/scores/beisbol?day=0 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55658 - "GET /api/scores/beisbol?day=0 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56006 - "GET /api/scores/beisbol?day=1 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36678 - "GET /api/scores/voleibol?day=1 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45084 - "GET /api/scores/voleibol?day=1 HTTP/1.1" 200 OK

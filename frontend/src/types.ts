@@ -75,3 +75,31 @@ export interface ScoresResponse {
 export type StatusFilter = 'todos' | 'en_vivo' | 'finalizados' | 'proximos';
 export type DayOffset = -1 | 0 | 1;
 export type ViewMode = 'por_liga' | 'por_probabilidad';
+
+export type ParleyPick = '1' | 'X' | '2';
+export type ParleySource = 'VITI' | 'FORE' | 'MANUAL';
+export type OddsFormat = 'decimal' | 'american';
+export type CurrencyCode = 'USD' | 'USDT' | 'Bs';
+
+export interface ParleyLeg {
+  matchId: string;
+  sportId: string;
+  sportName: string;
+  dayOffset: DayOffset;
+  dayLabel: string;
+  liga: string;
+  local: string;
+  visitante: string;
+  hora: string;
+  pick: ParleyPick;
+  source: ParleySource;
+  modelProb: number | null;
+  decimalOdds: number;
+}
+
+export interface ParleySlipStorage {
+  legs: ParleyLeg[];
+  stake: number;
+  currency: CurrencyCode;
+  oddsFormat: OddsFormat;
+}

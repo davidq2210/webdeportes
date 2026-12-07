@@ -3,6 +3,8 @@ import { Header } from './components/Header';
 import { Controls } from './components/Controls';
 import { LeagueSection } from './components/LeagueSection';
 import { MatchCard } from './components/MatchCard';
+import { ParleyDrawer } from './components/ParleyDrawer';
+import { ParleyProvider } from './context/ParleyContext';
 import { fetchScores, fetchSports } from './services/api';
 import { DayOffset, League, Match, ScoresResponse, SportInfo, StatusFilter, ViewMode } from './types';
 import { Star, AlertCircle, RefreshCw, Percent } from 'lucide-react';
@@ -39,7 +41,7 @@ const DEFAULT_PINNED_LEAGUES = [
   'ESPAÑA: LaLiga EA Sports',
 ];
 
-export const App: React.FC = () => {
+const DashboardContent: React.FC = () => {
   // Configuración de deportes y estado de selección
   const [sports, setSports] = useState<SportInfo[]>([
     { id: 'futbol', name: 'Fútbol', icon: 'futbol', flashscore_id: '1' },
@@ -264,6 +266,11 @@ export const App: React.FC = () => {
       .sort((a, b) => b.maxProb - a.maxProb);
   }, [data, searchQuery, statusFilter, onlyConsensus]);
 
+  const selectedSportName = useMemo(() => {
+    const found = sports.find((s) => s.id === selectedSport);
+    return found?.name || data?.nombre_deporte || selectedSport;
+  }, [sports, selectedSport, data?.nombre_deporte]);
+
   return (
     <div className="min-h-screen bg-paper text-ink flex flex-col font-body">
       {/* Header Fijo */}
@@ -305,163 +312,179 @@ export const App: React.FC = () => {
 
       {/* Contenido Principal */}
       <main className="max-w-[var(--container)] mx-auto px-4 sm:px-6 lg:px-10 py-5 flex-1 w-full">
-        {/* Banner de Error si se desconecta el backend */}
-        {errorMsg && (
-          <div className="mb-4 p-3 rounded-card bg-paper-2 border border-rule border-l-4 border-l-error text-error text-xs font-body flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 text-error shrink-0" aria-hidden="true" />
-              <span className="font-medium">{errorMsg}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => loadScores(true)}
-              className="sport-btn px-3 py-1 bg-ink text-paper text-xs shrink-0 hover:bg-ink-2"
-            >
-              Reintentar
-            </button>
-          </div>
-        )}
-
-        {/* Estado de Carga Inicial */}
-        {isLoading ? (
-          <div className="py-20 flex flex-col items-center justify-center text-center border-t-2 border-b-2 border-rule bg-paper-2">
-            <RefreshCw className="w-7 h-7 text-ink animate-spin keep-motion mb-3" aria-hidden="true" />
-            <p className="sport-display text-lg text-ink">
-              Consultando feeds en vivo de Flashscore
-            </p>
-            <p className="text-xs font-body text-muted mt-1">
-              Sincronizando marcadores y pronósticos cruzados
-            </p>
-          </div>
-        ) : viewMode === 'por_probabilidad' ? (
-          <div>
-            <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3 pb-2 border-b-2 border-rule-2">
-              <div className="flex items-center gap-2">
-                <Percent className="w-4 h-4 text-ink shrink-0" aria-hidden="true" />
-                <h2 className="font-display font-extrabold uppercase text-xl text-ink tracking-[var(--tracking-display)] tabular-nums">
-                  Ranking por Probabilidad ({probabilityRankedMatches.length})
-                </h2>
+        <div className="flex flex-col lg:flex-row items-start gap-6">
+          <div className="flex-1 min-w-0 w-full">
+            {/* Banner de Error si se desconecta el backend */}
+            {errorMsg && (
+              <div className="mb-4 p-3 rounded-card bg-paper-2 border border-rule border-l-4 border-l-error text-error text-xs font-body flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-error shrink-0" aria-hidden="true" />
+                  <span className="font-medium">{errorMsg}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => loadScores(true)}
+                  className="sport-btn px-3 py-1 bg-ink text-paper text-xs shrink-0 hover:bg-ink-2"
+                >
+                  Reintentar
+                </button>
               </div>
-              <span className="text-xs font-body text-muted">
-                Lista plana de mayor a menor porcentaje, sin agrupar por hora ni liga
-              </span>
-            </div>
+            )}
 
-            {probabilityRankedMatches.length > 0 ? (
-              <div className="border-t-2 border-rule-2 border-b border-rule divide-y divide-rule bg-paper">
-                {probabilityRankedMatches.map(({ match, maxProb }) => (
-                  <MatchCard
-                    key={match.id}
-                    match={match}
-                    showLeagueBadge={true}
-                    maxProbability={maxProb}
-                  />
-                ))}
-              </div>
-            ) : (
-              <div className="py-16 px-4 text-center border-t-2 border-b-2 border-rule bg-paper-2">
-                <h2 className="font-display font-extrabold uppercase text-xl text-ink mb-1">
-                  No se encontraron pronósticos de probabilidad
-                </h2>
-                <p className="text-sm font-body text-muted max-w-md mx-auto">
-                  {searchQuery
-                    ? `No hay pronósticos coincidentes con "${searchQuery}".`
-                    : 'No hay partidos con porcentajes de probabilidad estimados para la selección actual.'}
+            {/* Estado de Carga Inicial */}
+            {isLoading ? (
+              <div className="py-20 flex flex-col items-center justify-center text-center border-t-2 border-b-2 border-rule bg-paper-2">
+                <RefreshCw className="w-7 h-7 text-ink animate-spin keep-motion mb-3" aria-hidden="true" />
+                <p className="sport-display text-lg text-ink">
+                  Consultando feeds en vivo de Flashscore
                 </p>
-                {(searchQuery || statusFilter !== 'todos' || onlyConsensus) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSearchQuery('');
-                      setStatusFilter('todos');
-                      setOnlyConsensus(false);
-                    }}
-                    className="sport-btn mt-4 px-4 py-1.5 text-sm bg-accent text-accent-ink border-2 border-ink hover:bg-paper-3"
-                  >
-                    Restablecer Filtros
-                  </button>
-                )}
+                <p className="text-xs font-body text-muted mt-1">
+                  Sincronizando marcadores y pronósticos cruzados
+                </p>
               </div>
-            )}
-          </div>
-        ) : (
-          <>
-            {/* SECCIÓN 1: LIGAS FIJADAS (FAVORITAS) */}
-            {pinnedLeagueList.length > 0 && (
-              <div className="mb-8">
-                <div className="flex items-center gap-2 mb-3 pb-1.5 border-b-2 border-ink">
-                  <Star className="w-4 h-4 text-ink fill-accent shrink-0" aria-hidden="true" />
-                  <h2 className="font-display font-extrabold uppercase text-xl text-ink tracking-[var(--tracking-display)] tabular-nums">
-                    Ligas Fijadas ({pinnedLeagueList.length})
-                  </h2>
-                </div>
-                <div className="space-y-4">
-                  {pinnedLeagueList.map((league) => (
-                    <LeagueSection
-                      key={league.nombre}
-                      league={league}
-                      isPinned={true}
-                      onTogglePin={togglePinLeague}
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* SECCIÓN 2: OTRAS LIGAS */}
-            {otherLeagueList.length > 0 && (
+            ) : viewMode === 'por_probabilidad' ? (
               <div>
-                <div className="flex items-baseline justify-between gap-2 mb-3 pb-1.5 border-b-2 border-rule-2">
-                  <h2 className="font-display font-extrabold uppercase text-xl text-ink tracking-[var(--tracking-display)] tabular-nums">
-                    {pinnedLeagueList.length > 0 ? 'Otras Competiciones' : 'Competiciones'} ({otherLeagueList.length})
-                  </h2>
-                  <span className="text-xs font-mono text-muted tabular-nums">
-                    {totalFilteredMatches} partidos mostrados
+                <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3 pb-2 border-b-2 border-rule-2">
+                  <div className="flex items-center gap-2">
+                    <Percent className="w-4 h-4 text-ink shrink-0" aria-hidden="true" />
+                    <h2 className="font-display font-extrabold uppercase text-xl text-ink tracking-[var(--tracking-display)] tabular-nums">
+                      Ranking por Probabilidad ({probabilityRankedMatches.length})
+                    </h2>
+                  </div>
+                  <span className="text-xs font-body text-muted">
+                    Lista plana de mayor a menor porcentaje, sin agrupar por hora ni liga
                   </span>
                 </div>
-                <div className="space-y-4">
-                  {otherLeagueList.map((league) => (
-                    <LeagueSection
-                      key={league.nombre}
-                      league={league}
-                      isPinned={false}
-                      onTogglePin={togglePinLeague}
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
 
-            {/* ESTADO VACÍO (Si ningún partido coincide con los filtros) */}
-            {pinnedLeagueList.length === 0 && otherLeagueList.length === 0 && (
-              <div className="py-16 px-4 text-center border-t-2 border-b-2 border-rule bg-paper-2">
-                <h2 className="font-display font-extrabold uppercase text-xl text-ink mb-1">
-                  No se encontraron partidos
-                </h2>
-                <p className="text-sm font-body text-muted max-w-md mx-auto">
-                  {searchQuery
-                    ? `No hay coincidencias para "${searchQuery}" con el filtro actual.`
-                    : statusFilter === 'en_vivo'
-                    ? 'No hay encuentros en vivo para este deporte en este momento.'
-                    : 'No hay partidos programados para el día seleccionado.'}
-                </p>
-                {(searchQuery || statusFilter !== 'todos' || onlyWithPrediction) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSearchQuery('');
-                      setStatusFilter('todos');
-                      setOnlyWithPrediction(false);
-                    }}
-                    className="sport-btn mt-4 px-4 py-1.5 text-sm bg-accent text-accent-ink border-2 border-ink hover:bg-paper-3"
-                  >
-                    Restablecer Filtros
-                  </button>
+                {probabilityRankedMatches.length > 0 ? (
+                  <div className="border-t-2 border-rule-2 border-b border-rule divide-y divide-rule bg-paper">
+                    {probabilityRankedMatches.map(({ match, maxProb }) => (
+                      <MatchCard
+                        key={match.id}
+                        match={match}
+                        sportId={selectedSport}
+                        sportName={selectedSportName}
+                        dayOffset={dayOffset}
+                        showLeagueBadge={true}
+                        maxProbability={maxProb}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="py-16 px-4 text-center border-t-2 border-b-2 border-rule bg-paper-2">
+                    <h2 className="font-display font-extrabold uppercase text-xl text-ink mb-1">
+                      No se encontraron pronósticos de probabilidad
+                    </h2>
+                    <p className="text-sm font-body text-muted max-w-md mx-auto">
+                      {searchQuery
+                        ? `No hay pronósticos coincidentes con "${searchQuery}".`
+                        : 'No hay partidos con porcentajes de probabilidad estimados para la selección actual.'}
+                    </p>
+                    {(searchQuery || statusFilter !== 'todos' || onlyConsensus) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearchQuery('');
+                          setStatusFilter('todos');
+                          setOnlyConsensus(false);
+                        }}
+                        className="sport-btn mt-4 px-4 py-1.5 text-sm bg-accent text-accent-ink border-2 border-ink hover:bg-paper-3"
+                      >
+                        Restablecer Filtros
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
+            ) : (
+              <>
+                {/* SECCIÓN 1: LIGAS FIJADAS (FAVORITAS) */}
+                {pinnedLeagueList.length > 0 && (
+                  <div className="mb-8">
+                    <div className="flex items-center gap-2 mb-3 pb-1.5 border-b-2 border-ink">
+                      <Star className="w-4 h-4 text-ink fill-accent shrink-0" aria-hidden="true" />
+                      <h2 className="font-display font-extrabold uppercase text-xl text-ink tracking-[var(--tracking-display)] tabular-nums">
+                        Ligas Fijadas ({pinnedLeagueList.length})
+                      </h2>
+                    </div>
+                    <div className="space-y-4">
+                      {pinnedLeagueList.map((league) => (
+                        <LeagueSection
+                          key={league.nombre}
+                          league={league}
+                          isPinned={true}
+                          onTogglePin={togglePinLeague}
+                          sportId={selectedSport}
+                          sportName={selectedSportName}
+                          dayOffset={dayOffset}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* SECCIÓN 2: OTRAS LIGAS */}
+                {otherLeagueList.length > 0 && (
+                  <div>
+                    <div className="flex items-baseline justify-between gap-2 mb-3 pb-1.5 border-b-2 border-rule-2">
+                      <h2 className="font-display font-extrabold uppercase text-xl text-ink tracking-[var(--tracking-display)] tabular-nums">
+                        {pinnedLeagueList.length > 0 ? 'Otras Competiciones' : 'Competiciones'} ({otherLeagueList.length})
+                      </h2>
+                      <span className="text-xs font-mono text-muted tabular-nums">
+                        {totalFilteredMatches} partidos mostrados
+                      </span>
+                    </div>
+                    <div className="space-y-4">
+                      {otherLeagueList.map((league) => (
+                        <LeagueSection
+                          key={league.nombre}
+                          league={league}
+                          isPinned={false}
+                          onTogglePin={togglePinLeague}
+                          sportId={selectedSport}
+                          sportName={selectedSportName}
+                          dayOffset={dayOffset}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* ESTADO VACÍO (Si ningún partido coincide con los filtros) */}
+                {pinnedLeagueList.length === 0 && otherLeagueList.length === 0 && (
+                  <div className="py-16 px-4 text-center border-t-2 border-b-2 border-rule bg-paper-2">
+                    <h2 className="font-display font-extrabold uppercase text-xl text-ink mb-1">
+                      No se encontraron partidos
+                    </h2>
+                    <p className="text-sm font-body text-muted max-w-md mx-auto">
+                      {searchQuery
+                        ? `No hay coincidencias para "${searchQuery}" con el filtro actual.`
+                        : statusFilter === 'en_vivo'
+                        ? 'No hay encuentros en vivo para este deporte en este momento.'
+                        : 'No hay partidos programados para el día seleccionado.'}
+                    </p>
+                    {(searchQuery || statusFilter !== 'todos' || onlyWithPrediction) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearchQuery('');
+                          setStatusFilter('todos');
+                          setOnlyWithPrediction(false);
+                        }}
+                        className="sport-btn mt-4 px-4 py-1.5 text-sm bg-accent text-accent-ink border-2 border-ink hover:bg-paper-3"
+                      >
+                        Restablecer Filtros
+                      </button>
+                    )}
+                  </div>
+                )}
+              </>
             )}
-          </>
-        )}
+          </div>
+
+          {/* Panel Lateral / Cajón Móvil de Parley */}
+          <ParleyDrawer />
+        </div>
       </main>
 
       {/* Footer Minimalista */}
@@ -474,4 +497,10 @@ export const App: React.FC = () => {
     </div>
   );
 };
+
+export const App: React.FC = () => (
+  <ParleyProvider>
+    <DashboardContent />
+  </ParleyProvider>
+);
 export default App;

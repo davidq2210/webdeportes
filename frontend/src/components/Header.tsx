@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { RefreshCw, Radio, Zap, ShieldCheck, AlertCircle } from 'lucide-react';
+import { RefreshCw, Radio, Zap, ShieldCheck, AlertCircle, Ticket } from 'lucide-react';
+import { useParley } from '../context/ParleyContext';
 
 interface HeaderProps {
   backendConnected: boolean;
@@ -22,6 +23,8 @@ export const Header: React.FC<HeaderProps> = ({
   totalEnVivo,
   onRefresh,
 }) => {
+  const { legs, isDrawerOpen, toggleDrawer } = useParley();
+
   // Reloj en tiempo real hora de Venezuela (UTC-4)
   const [caracasTime, setCaracasTime] = useState<string>('');
 
@@ -133,12 +136,31 @@ export const Header: React.FC<HeaderProps> = ({
             </span>
           </div>
 
+          {/* Parley Calculator Toggle */}
+          <button
+            type="button"
+            onClick={toggleDrawer}
+            aria-expanded={isDrawerOpen}
+            aria-label={`Abrir o cerrar calculadora parley (${legs.length} selecciones)`}
+            className={`sport-btn flex items-center gap-1.5 px-3 py-1.5 text-sm tabular-nums border-2 ${
+              legs.length > 0
+                ? 'bg-accent text-accent-ink border-ink hover:bg-paper-3'
+                : isDrawerOpen
+                ? 'bg-ink text-paper border-ink'
+                : 'bg-paper-2 text-ink-2 border-rule hover:border-ink hover:text-ink'
+            }`}
+            title="Abrir / cerrar Calculadora de Parley"
+          >
+            <Ticket className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>PARLEY ({legs.length})</span>
+          </button>
+
           {/* Manual Refresh button */}
           <button
             type="button"
             onClick={onRefresh}
             disabled={isFetching}
-            className="sport-btn flex items-center gap-1.5 px-3 py-1.5 bg-accent text-accent-ink border-2 border-ink hover:bg-paper-3 text-sm disabled:opacity-55 disabled:cursor-not-allowed"
+            className="sport-btn flex items-center gap-1.5 px-3 py-1.5 bg-paper-2 text-ink border-2 border-ink hover:bg-paper-3 text-sm disabled:opacity-55 disabled:cursor-not-allowed"
             title="Refrescar datos ahora"
           >
             <RefreshCw

@@ -1,18 +1,24 @@
 import React, { useState } from 'react';
 import { Star, ChevronDown, ChevronUp } from 'lucide-react';
-import { League } from '../types';
+import { DayOffset, League } from '../types';
 import { MatchCard } from './MatchCard';
 
 interface LeagueSectionProps {
   league: League;
   isPinned: boolean;
   onTogglePin: (leagueName: string) => void;
+  sportId: string;
+  sportName: string;
+  dayOffset: DayOffset;
 }
 
 export const LeagueSection: React.FC<LeagueSectionProps> = ({
   league,
   isPinned,
   onTogglePin,
+  sportId,
+  sportName,
+  dayOffset,
 }) => {
   const [isOpen, setIsOpen] = useState(true);
 
@@ -98,7 +104,13 @@ export const LeagueSection: React.FC<LeagueSectionProps> = ({
       {isOpen && (
         <div className="divide-y divide-rule bg-paper">
           {league.partidos.map((match) => (
-            <MatchCard key={match.id} match={match} />
+            <MatchCard
+              key={match.id}
+              match={match}
+              sportId={sportId}
+              sportName={sportName}
+              dayOffset={dayOffset}
+            />
           ))}
         </div>
       )}
